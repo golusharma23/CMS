@@ -6,12 +6,27 @@ use App\Http\Controllers\Controller;
 use App\Models\Complaint;
 use App\Models\Service;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class ComplaintController extends Controller
 {
     private const NAME_REGEX = '/^[\pL\s.\'-]+$/u';
     private const MOBILE_REGEX = '/^[0-9+\-\s]{10,15}$/';
     private const CODE_REGEX = '/^[A-Za-z0-9_-]+$/';
+
+    private function appendActivity(Complaint $complaint, string $actorName, string $message): void
+    {
+        if (!Schema::hasColumn('complaints', 'activity_log')) {
+            return;
+        }
+        $log = is_array($complaint->activity_log) ? $complaint->activity_log : (json_decode($complaint->activity_log ?? '[]', true) ?: []);
+        $log[] = [
+            'by' => $actorName,
+            'message' => $message,
+            'at' => now()->format('d M Y, h:i A'),
+        ];
+        $complaint->activity_log = Schema::getColumnType('complaints', 'activity_log') === 'json' ? $log : json_encode($log);
+    }
 
     public function index(Request $request)
     {
@@ -45,24 +60,6 @@ class ComplaintController extends Controller
             'vendor_id' => ['nullable', 'string', 'min:2', 'max:100', 'regex:' . self::CODE_REGEX],
             'subject' => ['required', 'string', 'min:3', 'max:200'],
             'description' => ['required', 'string', 'min:10', 'max:5000'],
-        ], [
-            'complaint_type.required' => 'Complaint type is required.',
-            'complaint_type.in' => 'Complaint type must be direct or service_based.',
-
-            'service_id.required_if' => 'Please select a service for a service-based complaint.',
-            'service_id.exists' => 'Selected service does not exist.',
-
-            'parent_complaint_id.exists' => 'Referenced parent complaint does not exist.',
-
-            'requester_name.regex' => 'Requester name must contain letters only.',
-            'requester_email.email' => 'Invalid email address.',
-            'requester_mobile.regex' => 'Invalid mobile number; enter digits only.',
-            'vendor_id.regex' => 'Invalid Vendor ID format.',
-
-            'subject.required' => 'Subject is required.',
-            'subject.min' => 'Subject must be at least 3 characters.',
-            'description.required' => 'Description is required.',
-            'description.min' => 'Description must be at least 10 characters.',
         ]);
 
         $serviceId = null;
@@ -72,34 +69,28 @@ class ComplaintController extends Controller
                 ->where('status', 'active')
                 ->first();
 
-            if (! $service) {
-                return back()
-                    ->withInput()
-                    ->with('error', 'Selected service is not available for your company.');
+            if (!$service) {
+                return back()->withInput()->with('error', 'Selected service is not available for your company.');
             }
-
             $serviceId = $service->id;
         }
 
         $parentId = null;
         $status = 'pending';
-        if (! empty($validated['parent_complaint_id'])) {
+        if (!empty($validated['parent_complaint_id'])) {
             $parentComplaint = Complaint::where('id', $validated['parent_complaint_id'])
                 ->where('company_id', $user->company_id)
                 ->where('user_id', $user->id)
                 ->first();
 
-            if (! $parentComplaint) {
-                return back()
-                    ->withInput()
-                    ->with('error', 'Parent complaint does not belong to your account.');
+            if (!$parentComplaint) {
+                return back()->withInput()->with('error', 'Parent complaint does not belong to your account.');
             }
-
             $parentId = $parentComplaint->id;
             $status = 'reopened';
         }
 
-        Complaint::create([
+        $complaint = Complaint::create([
             'company_id' => $user->company_id,
             'user_id' => $user->id,
             'service_id' => $serviceId,
@@ -108,13 +99,58 @@ class ComplaintController extends Controller
             'complaint_type' => $validated['complaint_type'],
             'requester_name' => isset($validated['requester_name']) ? trim($validated['requester_name']) : $user->name,
             'requester_email' => isset($validated['requester_email']) ? trim($validated['requester_email']) : $user->email,
-            'requester_mobile' => isset($validated['requester_mobile']) ? trim($validated['requester_mobile']) : $user->mobile,
-            'vendor_id' => isset($validated['vendor_id']) ? trim($validated['vendor_id']) : $user->vendor_id,
+            'requester_mobile' => isset($validated['requester_mobile']) ? trim($validated['requester_mobile']) : ($user->mobile ?? null),
+            'vendor_id' => isset($validated['vendor_id']) ? trim($validated['vendor_id']) : ($user->vendor_id ?? null),
             'subject' => trim($validated['subject']),
             'description' => trim($validated['description']),
             'status' => $status,
         ]);
 
+        $this->appendActivity($complaint, $user->name, 'Submitted complaint.');
+        $complaint->save();
+
         return back()->with('success', 'Complaint submitted successfully.');
+    }
+
+    public function update(Request $request, Complaint $complaint)
+    {
+        $user = $request->user();
+        if ((int) $complaint->user_id !== (int) $user->id) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'subject' => ['required', 'string', 'min:3', 'max:200'],
+            'description' => ['required', 'string', 'min:10', 'max:5000'],
+        ]);
+
+        $complaint->subject = trim($validated['subject']);
+        $complaint->description = trim($validated['description']);
+        $this->appendActivity($complaint, $user->name, 'Edited complaint subject/description.');
+        $complaint->save();
+
+        return back()->with('success', 'Complaint updated.');
+    }
+
+    public function followUp(Request $request, Complaint $complaint)
+    {
+        $user = $request->user();
+        if ((int) $complaint->user_id !== (int) $user->id) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'message' => ['required', 'string', 'min:3', 'max:1500'],
+            'reopen' => ['nullable', 'boolean'],
+        ]);
+
+        if ($request->boolean('reopen')) {
+            $complaint->status = 'reopened';
+        }
+
+        $this->appendActivity($complaint, $user->name, "Follow-up: {$validated['message']}");
+        $complaint->save();
+
+        return back()->with('success', 'Follow-up posted.');
     }
 }
