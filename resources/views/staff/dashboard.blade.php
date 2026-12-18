@@ -74,7 +74,7 @@
                                         <div class="small text-muted mt-2">
                                             <strong>Activity / Follow-ups:</strong>
                                             @foreach($logs as $entry)
-                                                <div>• <strong>{{ $entry['by'] ?? 'System' }}</strong> ({{ $entry['at'] ?? '' }}): {{ $entry['message'] ?? '' }}</div>
+                                                <div>ï¿½ <strong>{{ $entry['by'] ?? 'System' }}</strong> ({{ $entry['at'] ?? '' }}): {{ $entry['message'] ?? '' }}</div>
                                             @endforeach
                                         </div>
                                     @endif
@@ -100,7 +100,7 @@
                                         @csrf
                                         <input type="text" name="reason" class="form-control form-control-sm mb-1"
                                                placeholder="Why cannot solve? (Action for Company Admin)" required>
-                                        <button type="submit" class="btn btn-sm btn-warning w-100">Cannot Solve — Escalate to Admin</button>
+                                        <button type="submit" class="btn btn-sm btn-warning w-100">Cannot Solve ï¿½ Escalate to Admin</button>
                                     </form>
                                 </td>
                             </tr>
@@ -114,4 +114,162 @@
             </div>
         </div>
     </div>
+
+<div class="card mt-4 shadow-sm border-0" id="resolved-history-card">
+    <div class="card-header bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+        <div class="d-flex align-items-center gap-2">
+            <strong>Resolved History ({{ isset($resolvedComplaints) ? $resolvedComplaints->count() : 0 }})</strong>
+            <span class="badge bg-light text-secondary border">Read-Only</span>
+        </div>
+        <div class="d-flex align-items-center gap-2 small">
+            <span class="text-muted" id="live-ist-clock">IST: Loading...</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="toggle-live-poll" data-active="1">
+                Auto-Sync: ON (15s)
+            </button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 90px;">DEV SEQ</th>
+                        <th>USER & PROBLEM DETAILS</th>
+                        <th style="width: 130px;">STATUS</th>
+                        <th style="width: 220px;">TIMESTAMPS (IST)</th>
+                        <th>MY ACTIONS & TIME LOG</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($resolvedComplaints ?? [] as $item)
+                        @php
+                            $rawLog = $item->activity_log ?? [];
+                            if (is_string($rawLog)) {
+                                $decoded = json_decode($rawLog, true);
+                                $logs = is_array($decoded) ? $decoded : [];
+                            } elseif (is_array($rawLog)) {
+                                $logs = $rawLog;
+                            } else {
+                                $logs = [];
+                            }
+                            $staffNameLower = strtolower(trim($staff->name ?? ''));
+                            $myLogs = array_values(array_filter($logs, function ($entry) use ($staffNameLower) {
+                                $by = strtolower(trim((string) ($entry['by'] ?? '')));
+                                return $staffNameLower !== '' && (str_contains($by, $staffNameLower) || str_contains($staffNameLower, $by));
+                            }));
+                            $devSeq = $item->developer_seq ?? $loop->iteration;
+                            $devTotal = isset($resolvedComplaints) ? $resolvedComplaints->count() : 0;
+                        @endphp
+                        <tr>
+                            <td>
+                                <strong>#{{ $devSeq }}</strong>
+                                <div class="small text-muted">of {{ $devTotal }}</div>
+                                <div class="text-muted small">DB #{{ $item->id }}</div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold">{{ $item->subject ?? 'Complaint' }}</div>
+                                <div class="small text-muted mb-1">{{ $item->description }}</div>
+                                <div class="small">
+                                    <strong>User:</strong> {{ $item->requester_name ?? optional($item->user)->name ?? 'N/A' }}
+                                    @if(!empty($item->requester_email ?? optional($item->user)->email))
+                                        <span class="text-muted">({{ $item->requester_email ?? optional($item->user)->email }})</span>
+                                    @endif
+                                </div>
+                                <div class="small">
+                                    <strong>Service:</strong> {{ optional($item->service)->name ?? 'General' }}
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge bg-info text-dark">RESOLVED</span>
+                                <div class="small text-muted mt-1">Read-Only</div>
+                            </td>
+                            <td class="small">
+                                <div><strong>Created:</strong> {{ optional($item->created_at)->timezone('Asia/Kolkata')->format('d M Y, h:i:s A') ?? '-' }}</div>
+                                <div><strong>Resolved:</strong> {{ optional($item->updated_at)->timezone('Asia/Kolkata')->format('d M Y, h:i:s A') ?? '-' }}</div>
+                            </td>
+                            <td class="small">
+                                @if(!empty($item->escalation_note))
+                                    <div class="mb-1"><strong>Note:</strong> {{ $item->escalation_note }}</div>
+                                @endif
+                                @if(count($myLogs) > 0)
+                                    <ul class="list-unstyled mb-0">
+                                        @foreach($myLogs as $i => $entry)
+                                            <li class="mb-1">
+                                                <span class="text-muted">[{{ $entry['at'] ?? '-' }}]</span>
+                                                {{ $entry['message'] ?? '' }}
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @else
+                                    <span class="text-muted">Marked resolved.</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">No resolved complaints yet.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const clockEl = document.getElementById('live-ist-clock');
+    const toggleBtn = document.getElementById('toggle-live-poll');
+    let pollEnabled = true;
+
+    function tickClock() {
+        if (!clockEl) return;
+        const now = new Date();
+        const formatted = now.toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true
+        });
+        clockEl.textContent = 'Live IST: ' + formatted;
+    }
+
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    let lastCounts = null;
+    async function pollDashboard() {
+        if (!pollEnabled) return;
+        try {
+            const res = await fetch(window.location.href, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            const sig = `${data.active_count}|${data.resolved_count}`;
+            if (lastCounts !== null && lastCounts !== sig) {
+                window.location.reload();
+                return;
+            }
+            lastCounts = sig;
+        } catch (e) {}
+    }
+
+    if (toggleBtn) {
+        toggleBtn.addEventListener('click', function () {
+            pollEnabled = !pollEnabled;
+            toggleBtn.textContent = pollEnabled ? 'Auto-Sync: ON (15s)' : 'Auto-Sync: OFF';
+            toggleBtn.classList.toggle('btn-outline-secondary', pollEnabled);
+            toggleBtn.classList.toggle('btn-warning', !pollEnabled);
+        });
+    }
+
+    setInterval(pollDashboard, 15000);
+})();
+</script>
+
 @endsection

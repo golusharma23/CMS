@@ -146,6 +146,7 @@ class ComplaintController extends Controller
 
         if ($request->boolean('reopen')) {
             $complaint->status = 'reopened';
+            $complaint->technician_id = null;
         }
 
         $this->appendActivity($complaint, $user->name, "Follow-up: {$validated['message']}");

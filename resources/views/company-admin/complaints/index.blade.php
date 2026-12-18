@@ -51,7 +51,7 @@
                                         <div class="small text-muted mt-1">
                                             <strong>Activity / Follow-ups:</strong>
                                             @foreach($logs as $entry)
-                                                <div>• <strong>{{ $entry['by'] ?? 'System' }}</strong> ({{ $entry['at'] ?? '' }}): {{ $entry['message'] ?? '' }}</div>
+                                                <div>ï¿½ <strong>{{ $entry['by'] ?? 'System' }}</strong> ({{ $entry['at'] ?? '' }}): {{ $entry['message'] ?? '' }}</div>
                                             @endforeach
                                         </div>
                                     @endif
@@ -63,7 +63,12 @@
                                     </div>
                                 </td>
                                 <td style="min-width: 280px;">
-                                    <form method="POST" action="{{ route('company-admin.complaints.assign', $item->id) }}" class="mb-2">
+                                    @php
+                                            $itemStatus = strtolower((string) ($item->status ?? ''));
+                                            $isResolvedOrClosed = in_array($itemStatus, ['resolved', 'closed'], true);
+                                        @endphp
+                                        @if(!$isResolvedOrClosed)
+<form method="POST" action="{{ route('company-admin.complaints.assign', $item->id) }}" class="mb-2">
                                         @csrf
                                         @method('PATCH')
                                         <select name="technician_id" class="form-control form-control-sm mb-1" required>
@@ -84,6 +89,11 @@
                                         <input type="text" name="admin_note" class="form-control form-control-sm mb-1" placeholder="Action / instruction note...">
                                         <button type="submit" class="btn btn-sm btn-primary w-100">Assign / Re-assign</button>
                                     </form>
+                                        @else
+                                            <div class="alert alert-secondary py-1 px-2 small mb-2">
+                                                <strong>Resolved / Locked:</strong> Re-assign hidden until reopened.
+                                            </div>
+                                        @endif
 
                                     <form method="POST" action="{{ route('company-admin.complaints.status', $item->id) }}">
                                         @csrf

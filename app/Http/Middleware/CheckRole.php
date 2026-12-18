@@ -21,28 +21,47 @@ class CheckRole
                 ->with('error', 'Please log in first to access this page.');
         }
 
-        if (($user->status ?? 'active') !== 'active') {
-            $msg = 'Your account is ' . ($user->status ?? 'inactive') . '. Contact support.';
+        $userStatus = strtolower((string) ($user->status ?? 'active'));
+        if ($userStatus === 'suspended') {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('login')->with('error', $msg);
+            return redirect()->route('login')->with('error', 'Your account is suspended. Contact support.');
         }
 
         if ($user->role === 'super_admin') {
             return $next($request);
         }
 
+        $isInactive = ($userStatus === 'inactive');
+
         if (! empty($user->company_id) && Schema::hasTable('companies')) {
-            $companyStatus = Company::whereKey($user->company_id)->value('status');
-            if ($companyStatus && strtolower((string) $companyStatus) !== 'active') {
-                $msg = 'Your company is ' . strtolower((string) $companyStatus) . '. Contact Super Admin.';
+            $companyStatus = strtolower((string) Company::whereKey($user->company_id)->value('status'));
+
+            if ($companyStatus === 'suspended') {
                 Auth::logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
 
-                return redirect()->route('login')->with('error', $msg);
+                return redirect()->route('login')->with('error', 'Your company is suspended. Contact Super Admin.');
+            }
+
+            if ($companyStatus === 'inactive') {
+                $isInactive = true;
+            }
+        }
+
+        if ($isInactive) {
+            $request->attributes->set('company_readonly', true);
+            view()->share('companyReadOnly', true);
+
+            if (! in_array(strtoupper($request->method()), ['GET', 'HEAD', 'OPTIONS'], true)) {
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => 'Read-only mode is active.'], 403);
+                }
+
+                return back()->with('error', 'Read-only mode is active. Changes are not allowed.');
             }
         }
 

@@ -37,20 +37,50 @@ class ComplaintController extends Controller
             $declaredServices = Service::whereIn('id', $svcIds)->get();
         }
 
-        $complaints = Complaint::where('company_id', $staff->company_id)
+        $baseQuery = Complaint::where('company_id', $staff->company_id)
             ->where('technician_id', $staff->id)
             ->with(['service', 'user', 'parentComplaint'])
-            ->latest()
+            ->latest();
+
+        $complaints = (clone $baseQuery)
+            ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['resolved'])
             ->get();
 
-        return view('staff.dashboard', compact('staff', 'complaints', 'declaredServices'));
+        $resolvedOrdered = Complaint::where('company_id', $staff->company_id)
+            ->where('technician_id', $staff->id)
+            ->whereRaw("LOWER(COALESCE(status, '')) = ?", ['resolved'])
+            ->with(['service', 'user', 'parentComplaint'])
+            ->orderBy('updated_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $total = $resolvedOrdered->count();
+        $resolvedComplaints = $resolvedOrdered->values()->map(function ($item, $idx) use ($total) {
+            $item->developer_seq = $idx + 1;
+            $item->developer_reverse_seq = $total - $idx;
+            return $item;
+        })->reverse()->values();
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'active_count' => $complaints->count(),
+                'resolved_count' => $resolvedComplaints->count(),
+                'server_time_ist' => now('Asia/Kolkata')->format('d M Y, h:i:s A'),
+            ]);
+        }
+
+        return view('staff.dashboard', compact('staff', 'complaints', 'resolvedComplaints', 'declaredServices'));
     }
 
     public function updateStatus(Request $request, Complaint $complaint)
     {
         $staff = $request->user();
 
-        if ((int) $complaint->company_id !== (int) $staff->company_id || (int) $complaint->technician_id !== (int) $staff->id) {
+        
+        if (strtolower((string) $complaint->status) === 'resolved') {
+            return back()->with('error', 'This complaint is resolved and locked until Company Admin reassigns it.');
+        }
+if ((int) $complaint->company_id !== (int) $staff->company_id || (int) $complaint->technician_id !== (int) $staff->id) {
             return back()->with('error', 'You are not assigned to this complaint.');
         }
 
@@ -75,7 +105,11 @@ class ComplaintController extends Controller
     {
         $staff = $request->user();
 
-        if ((int) $complaint->company_id !== (int) $staff->company_id || (int) $complaint->technician_id !== (int) $staff->id) {
+        
+        if (strtolower((string) $complaint->status) === 'resolved') {
+            return back()->with('error', 'This complaint is resolved and locked until Company Admin reassigns it.');
+        }
+if ((int) $complaint->company_id !== (int) $staff->company_id || (int) $complaint->technician_id !== (int) $staff->id) {
             return back()->with('error', 'You are not assigned to this complaint.');
         }
 

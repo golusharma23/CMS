@@ -158,8 +158,7 @@
                                         <td>
                                             <div class="d-flex align-items-center">
                                                 @if(!empty($emp->avatar))
-                                                    <img src="{{ asset('storage/' . $emp->avatar) }}" alt="{{ $emp->name }} @if(!empty($emp->employee_id))<span class="badge badge-dark ml-1">{{ $emp->employee_id }}</span>@endif"
-                                                         class="rounded-circle mr-2" style="width:38px;height:38px;object-fit:cover;">
+                                                    <img src="{{ asset('storage/' . $emp->avatar) }}" alt="{{ $emp->name }}" class="rounded-circle mr-2 flex-shrink-0" style="width:38px;height:38px;object-fit:cover;">
                                                 @endif
                                                 <div>
                                                     <strong>{{ $emp->name }} @if(!empty($emp->employee_id))<span class="badge badge-dark ml-1">{{ $emp->employee_id }}</span>@endif</strong><br>
