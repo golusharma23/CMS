@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\CompanyAdmin;
 
+
+use Illuminate\Validation\Rule;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\Service;
@@ -172,25 +174,24 @@ class TechnicianController extends Controller
         $companyId = $this->resolveCompanyId($request, $admin);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'min:2', 'max:80', 'regex:/^[A-Za-z\\s.]+$/'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6'],
             'services' => ['required', 'array', 'min:1'],
             'services.*' => ['integer', 'exists:services,id'],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'employee_id' => ['nullable', 'string', 'max:60'],
+            'phone' => ['nullable', 'digits:10'],
+            'employee_id' => ['required', 'string', 'max:60', Rule::unique('users', 'employee_id')->where(fn ($q) => $q->where('company_id', $companyId))],
             'status' => ['nullable', 'in:active,inactive'],
             'designation' => ['nullable', 'string', 'max:120'],
             'department' => ['nullable', 'string', 'max:120'],
             'bio' => ['nullable', 'string', 'max:1000'],
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
+        
 
         if (Schema::hasColumn('users', 'employee_id')) {
             $empId = trim((string) ($validated['employee_id'] ?? ''));
-            if ($empId === '') {
-                $empId = $this->generateCompanyEmployeeId($companyId);
-            }
+            if ($empId === '') { return back()->withInput()->withErrors(['employee_id' => 'Employee ID is required.']); }
             $dupQuery = User::where('employee_id', $empId);
             if ($companyId && Schema::hasColumn('users', 'company_id')) {
                 $dupQuery->where('company_id', $companyId);
@@ -253,8 +254,9 @@ class TechnicianController extends Controller
         $validated = $request->validate([
             'services' => ['required', 'array', 'min:1'],
             'services.*' => ['integer', 'exists:services,id'],
-            'employee_id' => ['nullable', 'string', 'max:60'],
+            'employee_id' => ['required', 'string', 'max:60', Rule::unique('users', 'employee_id')->where(fn ($q) => $q->where('company_id', $companyId))],
         ]);
+        
 
         if (Schema::hasColumn('users', 'employee_id') && array_key_exists('employee_id', $validated)) {
             $newEmpId = trim((string) $validated['employee_id']);

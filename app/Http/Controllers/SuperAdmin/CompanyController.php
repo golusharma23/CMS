@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -127,42 +128,40 @@ class CompanyController extends Controller
     {
         $companies = Schema::hasTable('companies') ? Company::latest()->get() : collect();
         $platformLogo = $this->getPlatformLogoPath();
-        $counts = $this->buildCounts($companies);
-        $perCompanyStats = $this->buildPerCompanyStats($companies);
-        $selectedCompany = $companies->first();
-        $details = $this->buildCompanyDetails($selectedCompany);
-        $openCreate = true;
 
-        return view('super-admin.dashboard', compact(
-            'companies',
-            'platformLogo',
-            'counts',
-            'perCompanyStats',
-            'selectedCompany',
-            'details',
-            'openCreate'
-        ));
+        return view('super-admin.companies.create', compact('companies', 'platformLogo'));
     }
-
-    public function show(Company $company)
+    public function show(\Illuminate\Http\Request $request, $company)
     {
-        $companies = Schema::hasTable('companies') ? Company::latest()->get() : collect();
-        $platformLogo = $this->getPlatformLogoPath();
-        $counts = $this->buildCounts($companies);
-        $perCompanyStats = $this->buildPerCompanyStats($companies);
-        $selectedCompany = $company;
-        $details = $this->buildCompanyDetails($selectedCompany);
-        $openCreate = false;
+        $companyModel = $company instanceof \App\Models\Company
+            ? $company
+            : \App\Models\Company::findOrFail($company);
 
-        return view('super-admin.dashboard', compact(
-            'companies',
-            'platformLogo',
-            'counts',
-            'perCompanyStats',
-            'selectedCompany',
-            'details',
-            'openCreate'
-        ));
+        $companyId = (int) $companyModel->id;
+
+        $services = \Illuminate\Support\Facades\Schema::hasTable('services')
+            ? \App\Models\Service::where('company_id', $companyId)->latest()->get()
+            : collect();
+
+        $employees = \Illuminate\Support\Facades\Schema::hasTable('users')
+            ? \App\Models\User::where('company_id', $companyId)->whereIn('role', ['staff', 'employee', 'technician'])->orderByDesc('id')->get()
+            : collect();
+
+        $customers = \Illuminate\Support\Facades\Schema::hasTable('users')
+            ? \App\Models\User::where('company_id', $companyId)->whereIn('role', ['user', 'customer'])->orderByDesc('id')->get()
+            : collect();
+
+        $complaints = \Illuminate\Support\Facades\Schema::hasTable('complaints')
+            ? \App\Models\Complaint::where('company_id', $companyId)->latest()->get()
+            : collect();
+
+        return view('super-admin.companies.show', [
+            'company' => $companyModel,
+            'services' => $services,
+            'employees' => $employees,
+            'customers' => $customers,
+            'complaints' => $complaints,
+        ]);
     }
 
     public function users(\Illuminate\Http\Request $request)
@@ -262,9 +261,12 @@ class CompanyController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'company_name' => ['required_without:name', 'nullable', 'string', 'max:255'],
+            'name' => ['required_without:company_name', 'nullable', 'string', 'max:255'],
             'company_code' => ['nullable', 'string', 'max:50'],
+            'company_email' => ['nullable', 'email', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
+            'company_phone' => ['nullable', 'string', 'max:40'],
             'phone' => ['nullable', 'string', 'max:40'],
             'address' => ['nullable', 'string', 'max:1000'],
             'status' => ['nullable', 'in:active,inactive,suspended'],
@@ -274,40 +276,61 @@ class CompanyController extends Controller
             'admin_password' => ['nullable', 'string', 'min:6'],
         ]);
 
-        $company = new Company();
-        $company->name = trim($validated['name']);
+        $companyName = trim((string) ($validated['company_name'] ?? $validated['name'] ?? ''));
+        $companyEmail = $validated['company_email'] ?? $validated['email'] ?? null;
+        $companyPhone = $validated['company_phone'] ?? $validated['phone'] ?? null;
 
-        if (Schema::hasColumn('companies', 'company_code')) {
-            $code = trim((string) ($validated['company_code'] ?? ''));
-            $company->company_code = $code !== '' ? strtoupper($code) : ('CMP-' . strtoupper(Str::random(6)));
-        }
-        foreach (['email', 'phone', 'address', 'status'] as $col) {
-            if (Schema::hasColumn('companies', $col) && array_key_exists($col, $validated)) {
-                $company->{$col} = $validated[$col] ?? ($col === 'status' ? 'active' : null);
-            }
-        }
-        if ($request->hasFile('logo') && Schema::hasColumn('companies', 'logo')) {
-            $company->logo = $request->file('logo')->store('company-logos', 'public');
-        }
-        $company->save();
+        $company = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $validated, $companyName, $companyEmail, $companyPhone) {
+            $company = new Company();
+            $company->name = $companyName;
 
-        if (!empty($validated['admin_email'])) {
-            $admin = new User();
-            $admin->name = !empty($validated['admin_name']) ? trim($validated['admin_name']) : ($company->name . ' Admin');
-            $admin->email = trim($validated['admin_email']);
-            $admin->password = Hash::make(!empty($validated['admin_password']) ? $validated['admin_password'] : 'Password@123');
-            if (Schema::hasColumn('users', 'role')) {
-                $admin->role = 'company_admin';
+            if (Schema::hasColumn('companies', 'company_code')) {
+                $code = trim((string) ($validated['company_code'] ?? ''));
+                $company->company_code = $code !== '' ? strtoupper($code) : ('CMP-' . strtoupper(Str::random(6)));
+            } elseif (Schema::hasColumn('companies', 'code')) {
+                $code = trim((string) ($validated['company_code'] ?? ''));
+                $company->code = $code !== '' ? strtoupper($code) : ('CMP-' . strtoupper(Str::random(6)));
             }
-            if (Schema::hasColumn('users', 'company_id')) {
-                $admin->company_id = $company->id;
-            }
-            $admin->save();
-        }
 
-        return redirect()->route('super-admin.companies.show', $company->id)->with('success', 'Company created.');
+            if (Schema::hasColumn('companies', 'email')) {
+                $company->email = $companyEmail;
+            }
+            if (Schema::hasColumn('companies', 'phone')) {
+                $company->phone = $companyPhone;
+            }
+            if (Schema::hasColumn('companies', 'address') && array_key_exists('address', $validated)) {
+                $company->address = $validated['address'];
+            }
+            if (Schema::hasColumn('companies', 'status')) {
+                $company->status = $validated['status'] ?? 'active';
+            }
+            if ($request->hasFile('logo') && Schema::hasColumn('companies', 'logo')) {
+                $company->logo = $request->file('logo')->store('company-logos', 'public');
+            }
+            $company->save();
+
+            if (!empty($validated['admin_email'])) {
+                $admin = new User();
+                $admin->name = !empty($validated['admin_name']) ? trim($validated['admin_name']) : ($company->name . ' Admin');
+                $admin->email = trim($validated['admin_email']);
+                $admin->password = Hash::make(!empty($validated['admin_password']) ? $validated['admin_password'] : 'Password@123');
+                if (Schema::hasColumn('users', 'role')) {
+                    $admin->role = 'company_admin';
+                }
+                if (Schema::hasColumn('users', 'status')) {
+                    $admin->status = 'active';
+                }
+                if (Schema::hasColumn('users', 'company_id')) {
+                    $admin->company_id = $company->id;
+                }
+                $admin->save();
+            }
+
+            return $company;
+        });
+
+        return redirect()->route('super-admin.companies.show', $company->id)->with('success', 'Company created successfully.');
     }
-
     public function update(Request $request, Company $company)
     {
         $validated = $request->validate([
@@ -446,5 +469,144 @@ class CompanyController extends Controller
         $company->delete();
 
         return redirect()->route('super-admin.companies.index')->with('success', 'Company & related data deleted.');
+    }
+
+    public function updateUser(Request $request, User $user)
+    {
+        $targetCompanyId = $request->filled('company_id')
+            ? (int) $request->input('company_id')
+            : (int) ($user->company_id ?? 0);
+
+        $validated = $request->validate([
+            'name'        => ['required', 'string', 'max:255'],
+            'email'       => ['required', 'email', 'max:255', 'unique:users,email,' . $user->id],
+            'phone'       => ['nullable', 'string', 'max:40'],
+            'role'        => ['nullable', 'string', 'max:40'],
+            'status'      => ['nullable', 'string', 'max:40'],
+            'company_id'  => ['nullable', 'integer', 'exists:companies,id'],
+            'employee_id' => [
+                'nullable',
+                'string',
+                'max:60',
+                Rule::unique('users', 'employee_id')
+                    ->where(fn ($q) => $q->where('company_id', $targetCompanyId))
+                    ->ignore($user->id),
+            ],
+            'designation' => ['nullable', 'string', 'max:120'],
+            'department'  => ['nullable', 'string', 'max:120'],
+            'bio'         => ['nullable', 'string', 'max:1000'],
+            'password'    => ['nullable', 'string', 'min:6'],
+        ]);
+
+        $user->name  = trim($validated['name']);
+        $user->email = trim($validated['email']);
+
+        if (!empty($validated['password'])) {
+            $user->password = Hash::make($validated['password']);
+        }
+        if (array_key_exists('phone', $validated)) {
+            if (Schema::hasColumn('users', 'phone')) {
+                $user->phone = $validated['phone'];
+            }
+            if (Schema::hasColumn('users', 'mobile')) {
+                $user->mobile = $validated['phone'];
+            }
+        }
+        if ($request->filled('company_id') && Schema::hasColumn('users', 'company_id')) {
+            $user->company_id = $targetCompanyId;
+        }
+        foreach (['role', 'status', 'employee_id', 'designation', 'department', 'bio'] as $col) {
+            if (array_key_exists($col, $validated) && Schema::hasColumn('users', $col)) {
+                $user->{$col} = $validated[$col];
+            }
+        }
+
+        $user->save();
+
+        return back()->with('success', 'User profile updated.');
+    }
+
+    public function destroyUser(Request $request, User $user)
+    {
+        if ((int) $user->id === (int) $request->user()->id) {
+            return back()->with('error', 'You cannot delete your own account.');
+        }
+
+        $user->delete();
+
+        return back()->with('success', 'User deleted.');
+    }
+
+    public function updateService(Request $request, int $serviceId)
+    {
+        if (!Schema::hasTable('services')) {
+            return back()->with('error', 'Services table not found.');
+        }
+
+        $validated = $request->validate([
+            'name'        => ['required', 'string', 'max:255'],
+            'company_id'  => ['nullable', 'integer', 'exists:companies,id'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'status'      => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $payload = ['name' => trim($validated['name'])];
+        foreach (['company_id', 'description', 'status'] as $col) {
+            if (array_key_exists($col, $validated) && Schema::hasColumn('services', $col)) {
+                $payload[$col] = $validated[$col];
+            }
+        }
+        if (Schema::hasColumn('services', 'updated_at')) {
+            $payload['updated_at'] = now();
+        }
+
+        \Illuminate\Support\Facades\DB::table('services')
+            ->where('id', $serviceId)
+            ->update($payload);
+
+        return back()->with('success', 'Service updated.');
+    }
+
+    public function storeService(Request $request)
+    {
+        if (!Schema::hasTable('services')) {
+            return back()->with('error', 'Services table not found.');
+        }
+
+        $validated = $request->validate([
+            'name'        => ['required', 'string', 'max:255'],
+            'company_id'  => ['nullable', 'integer', 'exists:companies,id'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'status'      => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $payload = ['name' => trim($validated['name'])];
+        foreach (['company_id', 'description', 'status'] as $col) {
+            if (array_key_exists($col, $validated) && Schema::hasColumn('services', $col)) {
+                $payload[$col] = $validated[$col];
+            }
+        }
+        $now = now();
+        if (Schema::hasColumn('services', 'created_at')) {
+            $payload['created_at'] = $now;
+        }
+        if (Schema::hasColumn('services', 'updated_at')) {
+            $payload['updated_at'] = $now;
+        }
+
+        \Illuminate\Support\Facades\DB::table('services')->insert($payload);
+
+        return back()->with('success', 'Service created.');
+    }
+
+    public function destroyService(int $serviceId)
+    {
+        if (!Schema::hasTable('services')) {
+            return back()->with('error', 'Services table not found.');
+        }
+
+        \Illuminate\Support\Facades\DB::table('services')->where('id', $serviceId)->delete();
+
+        return back()->with('success', 'Service deleted.');
     }
 }

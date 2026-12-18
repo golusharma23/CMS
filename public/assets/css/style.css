@@ -2504,3 +2504,43 @@ footer.site-footer {
     right: 20px !important; }
 
 /*# sourceMappingURL=style.css.map */
+/* Global soft-light dashboard canvas across all roles */
+body,
+#right-panel,
+.right-panel,
+.content,
+.content-wrapper,
+.main-content,
+.page-content {
+    background-color: #dde4f0 !important;
+}
+.card,
+.cd-card,
+.panel,
+.box,
+.table-responsive {
+    background-color: #ffffff;
+}
+/* Soft cool-slate canvas across dashboard shells while keeping cards crisp white */
+body,
+#right-panel,
+.right-panel,
+.content,
+.content-wrapper,
+.main-content,
+.page-content,
+.cd-sa-shell,
+.cd-dash-wrap {
+    background-color: #dde4f0 !important;
+}
+.card,
+.cd-card,
+.cd-sa-card,
+.cd-sa-metric,
+.saas-metric,
+.panel,
+.box,
+.table-responsive,
+.bg-white.border {
+    background-color: #ffffff !important;
+}

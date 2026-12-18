@@ -2,146 +2,158 @@
 
 @section('content')
 <style>
-    .cd-create-banner {
-        background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 60%, #2563eb 100%);
-        color: #fff;
-        border-radius: 10px;
-        padding: 18px 22px;
-        margin-bottom: 16px;
+    .cd-hero-strip {
+        background: linear-gradient(120deg, #0b132b 0%, #1c2541 55%, #0f4c81 100%);
+        border-radius: 12px;
+        padding: 20px 24px;
+        color: #ffffff;
+        box-shadow: 0 10px 25px rgba(11, 19, 43, 0.14);
+        margin-bottom: 20px;
     }
-    .cd-section-badge {
-        display: inline-block;
-        font-size: 11px;
+    .cd-section-card {
+        border: 1px solid #e6ebf2;
+        border-radius: 12px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+        overflow: hidden;
+    }
+    .cd-section-card .card-header {
+        background: #f8fafc;
+        border-bottom: 1px solid #e6ebf2;
         font-weight: 700;
+        color: #0f172a;
+        padding: 14px 20px;
+    }
+    .cd-section-label {
+        font-size: 11px;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
-        letter-spacing: .05em;
-        color: #1d4ed8;
-        background: #eff6ff;
-        border: 1px solid #bfdbfe;
-        border-radius: 999px;
-        padding: 3px 10px;
-        margin-bottom: 12px;
+        font-weight: 700;
+        color: #0f4c81;
+        margin-bottom: 10px;
+        display: block;
     }
 </style>
 
-<div class="cd-create-banner d-flex flex-wrap justify-content-between align-items-center">
+<div class="cd-hero-strip d-flex flex-wrap justify-content-between align-items-center">
     <div>
-        <h4 class="mb-1 text-white font-weight-bold">Create Company & Initial Admin</h4>
-        <div class="small text-light" style="opacity:.9;">Register a new company workspace and create its primary admin account</div>
+        <span class="badge badge-info mb-1" style="font-size: 11px;">Tenant Onboarding</span>
+        <h4 class="mb-1 text-white font-weight-bold">Create New Company & Admin</h4>
+        <div class="small text-light" style="opacity: 0.88;">Register a company workspace and provision its primary Company Admin login</div>
     </div>
     <div class="mt-2 mt-md-0">
-        <a href="{{ route('super-admin.companies.index') }}" class="btn btn-sm btn-light font-weight-bold">
-            <i class="fa fa-arrow-left mr-1"></i> Back to Companies
+        <a href="{{ route('super-admin.companies.index') }}" class="btn btn-sm btn-outline-light mr-2">
+            All Companies
+        </a>
+        <a href="{{ route('super-admin.dashboard') }}" class="btn btn-sm btn-light font-weight-bold">
+            Dashboard
         </a>
     </div>
 </div>
 
-<div class="row">
-    <div class="col-lg-12">
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <strong>Onboarding Form</strong>
-                <span class="small text-muted">All required fields marked with *</span>
+@if(session('success'))
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        {{ session('success') }}
+        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+            <span aria-hidden="true">×</span>
+        </button>
+    </div>
+@endif
+
+@if($errors->any())
+    <div class="alert alert-danger">
+        <strong>Please fix the following details:</strong>
+        <ul class="mb-0 mt-1 pl-3">
+            @foreach($errors->all() as $err)
+                <li>{{ $err }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+
+<form method="POST" action="{{ route('super-admin.companies.store') }}">
+    @csrf
+    <div class="row">
+        <div class="col-lg-7 mb-4">
+            <div class="card cd-section-card h-100">
+                <div class="card-header">1. Company Details</div>
+                <div class="card-body">
+                    <span class="cd-section-label">Organization Identity</span>
+                    <div class="form-row">
+                        <div class="form-group col-md-7">
+                            <label for="company_name" class="font-weight-bold">Company Name <span class="text-danger">*</span></label>
+                            <input type="text" id="company_name" name="company_name"
+                                   class="form-control @error('company_name') is-invalid @enderror"
+                                   value="{{ old('company_name') }}" placeholder="e.g. Apex CoolCare Pvt Ltd" required>
+                        </div>
+                        <div class="form-group col-md-5">
+                            <label for="company_code" class="font-weight-bold">Company Code <span class="text-danger">*</span></label>
+                            <input type="text" id="company_code" name="company_code"
+                                   class="form-control @error('company_code') is-invalid @enderror"
+                                   value="{{ old('company_code') }}" placeholder="e.g. CMP-APEX01" required>
+                        </div>
+                    </div>
+
+                    <span class="cd-section-label mt-2">Contact & Lifecycle Status</span>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label for="company_email" class="font-weight-bold">Company Email <span class="text-danger">*</span></label>
+                            <input type="email" id="company_email" name="company_email"
+                                   class="form-control @error('company_email') is-invalid @enderror"
+                                   value="{{ old('company_email') }}" placeholder="contact@company.com" required>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label for="company_phone" class="font-weight-bold">Company Phone <span class="text-danger">*</span></label>
+                            <input type="text" id="company_phone" name="company_phone"
+                                   class="form-control @error('company_phone') is-invalid @enderror"
+                                   value="{{ old('company_phone') }}" placeholder="9876543210" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group mb-0">
+                        <label for="status" class="font-weight-bold">Initial Status</label>
+                        <select id="status" name="status" class="form-control">
+                            <option value="active" {{ old('status', 'active') === 'active' ? 'selected' : '' }}>Active (Immediate access)</option>
+                            <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive (Hold onboarding)</option>
+                            <option value="suspended" {{ old('status') === 'suspended' ? 'selected' : '' }}>Suspended (Access blocked)</option>
+                        </select>
+                    </div>
+                </div>
             </div>
-            <div class="card-body card-block">
-                @if ($errors->any())
-                    <div class="alert alert-danger">
-                        <ul class="mb-0 pl-3">
-                            @foreach ($errors->all() as $error)
-                                <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
+        </div>
 
-                <form action="{{ route('super-admin.companies.store') }}" method="POST">
-                    @csrf
+        <div class="col-lg-5 mb-4">
+            <div class="card cd-section-card h-100">
+                <div class="card-header">2. Primary Company Admin</div>
+                <div class="card-body">
+                    <span class="cd-section-label">Admin Account Credentials</span>
 
-                    <div class="cd-section-badge">1. Company Details</div>
-                    <div class="row">
-                        <div class="col-md-6 form-group">
-                            <label for="company_name" class="form-control-label font-weight-bold">Company Name *</label>
-                            <input type="text" id="company_name" name="company_name" value="{{ old('company_name') }}" class="form-control" placeholder="e.g. Swiftnix Technologies" required>
-                        </div>
-
-                        <div class="col-md-6 form-group">
-                            <label for="company_code" class="form-control-label font-weight-bold">Company Code *</label>
-                            <input type="text" id="company_code" name="company_code" value="{{ old('company_code') }}" class="form-control" placeholder="e.g. COMP01" required>
-                        </div>
-
-                        <div class="col-md-4 form-group">
-                            <label for="company_email" class="form-control-label font-weight-bold">Company Email</label>
-                            <input type="email" id="company_email" name="company_email" value="{{ old('company_email') }}" class="form-control" placeholder="contact@company.com">
-                        </div>
-
-                        <div class="col-md-4 form-group">
-                            <label for="company_phone" class="form-control-label font-weight-bold">Company Phone</label>
-                            <input type="text" id="company_phone" name="company_phone" value="{{ old('company_phone') }}" class="form-control" placeholder="9876543210">
-                        </div>
-
-                        <div class="col-md-4 form-group">
-                            <label for="status" class="form-control-label font-weight-bold">Initial Status</label>
-                            <select name="status" id="status" class="form-control">
-                                <option value="active" {{ old('status', 'active') === 'active' ? 'selected' : '' }}>Active</option>
-                                <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
-                                <option value="suspended" {{ old('status') === 'suspended' ? 'selected' : '' }}>Suspended</option>
-                            </select>
-                        </div>
+                    <div class="form-group">
+                        <label for="admin_name" class="font-weight-bold">Admin Name <span class="text-danger">*</span></label>
+                        <input type="text" id="admin_name" name="admin_name"
+                               class="form-control @error('admin_name') is-invalid @enderror"
+                               value="{{ old('admin_name') }}" placeholder="Full name" required>
                     </div>
 
-                    <hr>
-
-                    <div class="cd-section-badge">2. First Company Admin Account</div>
-                    <div class="row">
-                        <div class="col-md-4 form-group">
-                            <label for="admin_name" class="form-control-label font-weight-bold">Admin Name *</label>
-                            <input type="text" id="admin_name" name="admin_name" value="{{ old('admin_name') }}" class="form-control" placeholder="Admin full name" required>
-                        </div>
-
-                        <div class="col-md-4 form-group">
-                            <label for="admin_email" class="form-control-label font-weight-bold">Admin Email (Login ID) *</label>
-                            <input type="email" id="admin_email" name="admin_email" value="{{ old('admin_email') }}" class="form-control" placeholder="admin@company.com" required>
-                        </div>
-
-                        <div class="col-md-4 form-group">
-                            <label for="admin_password" class="form-control-label font-weight-bold">Admin Password *</label>
-                            <div class="input-group">
-                                <input type="password" id="admin_password" name="admin_password" class="form-control" placeholder="Minimum 6 characters" required>
-                                <div class="input-group-append">
-                                    <button type="button" id="toggleAdminPassword" class="btn btn-outline-secondary btn-sm">
-                                        Show
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
+                    <div class="form-group">
+                        <label for="admin_email" class="font-weight-bold">Admin Login Email <span class="text-danger">*</span></label>
+                        <input type="email" id="admin_email" name="admin_email"
+                               class="form-control @error('admin_email') is-invalid @enderror"
+                               value="{{ old('admin_email') }}" placeholder="admin@company.com" required>
                     </div>
 
-                    <div class="mt-3">
-                        <button type="submit" class="btn btn-primary btn-sm px-3">
-                            <i class="fa fa-check mr-1"></i> Save Company & Admin
-                        </button>
-                        <a href="{{ route('super-admin.dashboard') }}" class="btn btn-light btn-sm border ml-1">
-                            Cancel
-                        </a>
+                    <div class="form-group mb-4">
+                        <label for="admin_password" class="font-weight-bold">Temporary Password <span class="text-danger">*</span></label>
+                        <input type="password" id="admin_password" name="admin_password"
+                               class="form-control @error('admin_password') is-invalid @enderror"
+                               placeholder="Minimum 6 characters" required>
                     </div>
-                </form>
+
+                    <button type="submit" class="btn btn-primary btn-block font-weight-bold py-2">
+                        Create Company & Admin
+                    </button>
+                </div>
             </div>
         </div>
     </div>
-</div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const toggleBtn = document.getElementById('toggleAdminPassword');
-    const passwordInput = document.getElementById('admin_password');
-
-    if (toggleBtn && passwordInput) {
-        toggleBtn.addEventListener('click', function () {
-            const isPassword = passwordInput.type === 'password';
-            passwordInput.type = isPassword ? 'text' : 'password';
-            toggleBtn.textContent = isPassword ? 'Hide' : 'Show';
-        });
-    }
-});
-</script>
+</form>
 @endsection

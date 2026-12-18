@@ -1,4 +1,4 @@
-﻿@extends('theme.index')
+@extends('theme.index')
 
 @section('content')
 @php
@@ -142,7 +142,13 @@
                             data-raw-role="{{ $user->role }}"
                             data-company="{{ $compName }}"
                             data-company-url="{{ $compUrl }}"
-                            data-status="{{ $statusLabel }}">
+                            data-status="{{ $statusLabel }}"
+                            data-company-id="{{ $user->company_id ?? '' }}"
+                            data-phone="{{ $user->phone ?? $user->mobile ?? '' }}"
+                            data-employee-id="{{ $user->employee_id ?? '' }}"
+                            data-designation="{{ $user->designation ?? '' }}"
+                            data-department="{{ $user->department ?? '' }}"
+                            data-bio="{{ $user->bio ?? '' }}"
                             <td>{{ $index + 1 }}</td>
                             <td><strong>{{ $user->name }}</strong></td>
                             <td>{{ $user->email }}</td>
@@ -212,6 +218,76 @@
                     </tr>
                 </table>
             </div>
+                        <hr class="my-3">
+            <form id="cdEditUserForm" method="POST" action="">
+                @csrf
+                @method('PATCH')
+                <div class="form-row">
+                    <div class="form-group col-md-6">
+                        <label class="small font-weight-bold">Name</label>
+                        <input type="text" name="name" id="euName" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="form-group col-md-6">
+                        <label class="small font-weight-bold">Email</label>
+                        <input type="email" name="email" id="euEmail" class="form-control form-control-sm" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-4">
+                        <label class="small font-weight-bold">Company</label>
+                        <select name="company_id" id="euCompanyId" class="form-control form-control-sm">
+                            <option value="">Unassigned</option>
+                            @foreach(($companies ?? []) as $cid => $cname)
+                                <option value="{{ $cid }}">{{ $cname }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label class="small font-weight-bold">Role</label>
+                        <input type="text" name="role" id="euRole" class="form-control form-control-sm" placeholder="staff / user / company_admin">
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label class="small font-weight-bold">Status</label>
+                        <input type="text" name="status" id="euStatus" class="form-control form-control-sm" placeholder="active / inactive">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-4">
+                        <label class="small font-weight-bold">Employee ID</label>
+                        <input type="text" name="employee_id" id="euEmployeeId" class="form-control form-control-sm">
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label class="small font-weight-bold">Designation</label>
+                        <input type="text" name="designation" id="euDesignation" class="form-control form-control-sm">
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label class="small font-weight-bold">Department</label>
+                        <input type="text" name="department" id="euDepartment" class="form-control form-control-sm">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-6">
+                        <label class="small font-weight-bold">Phone</label>
+                        <input type="text" name="phone" id="euPhone" class="form-control form-control-sm">
+                    </div>
+                    <div class="form-group col-md-6">
+                        <label class="small font-weight-bold">New Password (optional)</label>
+                        <input type="password" name="password" id="euPassword" class="form-control form-control-sm" minlength="6">
+                    </div>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="small font-weight-bold">Bio / Notes</label>
+                    <textarea name="bio" id="euBio" rows="2" class="form-control form-control-sm"></textarea>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2">
+                    <button type="submit" class="btn btn-sm btn-primary font-weight-bold">Save Changes</button>
+                </div>
+            </form>
+            <form id="cdDeleteUserForm" method="POST" action="" class="mt-2" onsubmit="return confirm('Delete this user account?');">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="btn btn-sm btn-outline-danger">Delete User</button>
+            </form>
             <div class="modal-footer">
                 <a href="#" id="mUserCompanyLink" class="btn btn-sm btn-outline-primary d-none">Open Company</a>
                 <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
@@ -265,6 +341,23 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function openUserModalFromRow(row) {
+        const uid = row.getAttribute('data-id') || '';
+        const editForm = document.getElementById('cdEditUserForm');
+        const delForm  = document.getElementById('cdDeleteUserForm');
+        if (editForm && uid) editForm.action = '/super-admin/users/' + encodeURIComponent(uid);
+        if (delForm && uid)  delForm.action  = '/super-admin/users/' + encodeURIComponent(uid);
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+        setVal('euName', row.getAttribute('data-name'));
+        setVal('euEmail', row.getAttribute('data-email'));
+        setVal('euCompanyId', row.getAttribute('data-company-id'));
+        setVal('euRole', row.getAttribute('data-raw-role'));
+        setVal('euStatus', (row.getAttribute('data-status') || '').toLowerCase());
+        setVal('euEmployeeId', row.getAttribute('data-employee-id'));
+        setVal('euDesignation', row.getAttribute('data-designation'));
+        setVal('euDepartment', row.getAttribute('data-department'));
+        setVal('euPhone', row.getAttribute('data-phone'));
+        setVal('euBio', row.getAttribute('data-bio'));
+        setVal('euPassword', '');
         if (!row) return;
         document.getElementById('mUserId').textContent = '#' + (row.getAttribute('data-id') || '');
         document.getElementById('mUserName').textContent = row.getAttribute('data-name') || '-';

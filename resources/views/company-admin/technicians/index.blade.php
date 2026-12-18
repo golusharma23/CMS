@@ -37,18 +37,18 @@
                             <div class="form-group mb-2">
                                 <label for="emp_name"><strong>Full Name *</strong></label>
                                 <input type="text" id="emp_name" name="name" class="form-control"
-                                       value="{{ old('name') }}" required>
+                                       value="{{ old('name') }}">
                             </div>
 
                             <div class="form-group mb-2">
                                 <label for="emp_email"><strong>Login Email *</strong></label>
                                 <input type="email" id="emp_email" name="email" class="form-control"
-                                       value="{{ old('email') }}" required>
+                                       value="{{ old('email') }}">
                             </div>
 
                             <div class="form-group mb-2">
                                 <label for="emp_password"><strong>Login Password *</strong></label>
-                                <input type="password" id="emp_password" name="password" class="form-control" required>
+                                <input type="password" id="emp_password" name="password" class="form-control">
                             </div>
 
                             <div class="form-group mb-2">
@@ -111,10 +111,19 @@
                             </div>
 
                                                     <div class="form-group mb-2">
-                            <label for="employee_id"><strong>Employee ID (Company Basis)</strong></label>
-                            <input type="text" id="employee_id" name="employee_id" class="form-control"
-                                   value="{{ old('employee_id') }}" placeholder="Auto-generated if left blank (e.g. EMP-001)">
-                        </div>
+    <label for="employee_id"><strong>Employee ID (Unique) *</strong></label>
+    <input type="text"
+           id="employee_id"
+           name="employee_id"
+           value="{{ old('employee_id') }}"
+           class="form-control @error('employee_id') is-invalid @enderror"
+           placeholder="e.g. ITM-EMP-18"
+           required>
+    @error('employee_id')
+        <div class="invalid-feedback">{{ $message }}</div>
+    @enderror
+</div>
+
 <button type="submit" class="btn btn-primary w-100">Create Employee Profile</button>
                         </form>
                     @endif
@@ -154,7 +163,7 @@
                                                 @endif
                                                 <div>
                                                     <strong>{{ $emp->name }} @if(!empty($emp->employee_id))<span class="badge badge-dark ml-1">{{ $emp->employee_id }}</span>@endif</strong><br>
-                                                    <small class="text-muted">{{ $emp->designation ?? 'Employee' }} {{ !empty($emp->department) ? '• ' . $emp->department : '' }}</small>
+                                                    <small class="text-muted">{{ $emp->designation ?? 'Employee' }} {{ !empty($emp->department) ? 'ï¿½ ' . $emp->department : '' }}</small>
                                                 </div>
                                             </div>
                                             <div class="mt-1">
@@ -181,11 +190,7 @@
                                                   onsubmit="return confirm('Remove this employee?');" class="d-inline">
                                                 @csrf
                                                 @method('DELETE')
-                                                                        <div class="form-group mb-2">
-                            <label for="employee_id"><strong>Employee ID (Company Basis)</strong></label>
-                            <input type="text" id="employee_id" name="employee_id" class="form-control"
-                                   value="{{ old('employee_id') }}" placeholder="Auto-generated if left blank (e.g. EMP-001)">
-                        </div>
+                                                                        
 <button type="submit" class="btn btn-sm btn-danger mb-1">Delete</button>
                                             </form>
                                         </td>
@@ -197,10 +202,10 @@
                                                 @method('PATCH')
                                                 <div class="row">
                                                     <div class="col-md-4 mb-2">
-                                                        <input type="text" name="name" class="form-control form-control-sm" value="{{ $emp->name }} @if(!empty($emp->employee_id))<span class="badge badge-dark ml-1">{{ $emp->employee_id }}</span>@endif" required>
+                                                        <input type="text" name="name" class="form-control form-control-sm" value="{{ $emp->name }}">
                                                     </div>
                                                     <div class="col-md-4 mb-2">
-                                                        <input type="email" name="email" class="form-control form-control-sm" value="{{ $emp->email }}" required>
+                                                        <input type="email" name="email" class="form-control form-control-sm" value="{{ $emp->email }}">
                                                     </div>
                                                     <div class="col-md-4 mb-2">
                                                         <input type="text" name="phone" class="form-control form-control-sm" value="{{ $emp->phone }}" placeholder="Phone">
@@ -217,10 +222,16 @@
                                                     @endforeach
                                                 </div>
                                                                         <div class="form-group mb-2">
-                            <label for="employee_id"><strong>Employee ID (Company Basis)</strong></label>
-                            <input type="text" id="employee_id" name="employee_id" class="form-control"
-                                   value="{{ old('employee_id') }}" placeholder="Auto-generated if left blank (e.g. EMP-001)">
-                        </div>
+    <label for="employee_id_{{ $emp->id }}"><strong>Employee ID (Unique) *</strong></label>
+    <input type="text"
+           id="employee_id_{{ $emp->id }}"
+           name="employee_id"
+           value="{{ old('employee_id', $emp->employee_id) }}"
+           class="form-control form-control-sm"
+           placeholder="e.g. ITM-EMP-18"
+           required>
+</div>
+
 <button type="submit" class="btn btn-sm btn-success">Save Changes</button>
                                             </form>
                                         </td>
@@ -238,3 +249,29 @@
         </div>
     </div>
 @endsection
+<style id="cd-emp-soft-tint">
+  .right-panel .card,
+  .right-panel .panel-card,
+  .right-panel .box,
+  .right-panel .table-responsive,
+  .right-panel .bg-white {
+    background-color: #f6f8fb !important;
+    border-color: #dbe3ee !important;
+  }
+  .right-panel .form-control,
+  .right-panel .custom-select {
+    background-color: #fcfdfe !important;
+  }
+</style>
+<script id="cd-emp-validation-safe">
+document.addEventListener("input", function (e) {
+  const el = e.target;
+  if (!el || !el.name) return;
+  if (el.name === "name") {
+    el.value = el.value.replace(/[^A-Za-z\s.]/g, "");
+  }
+  if (el.name === "phone" || el.name === "mobile" || el.name === "requester_mobile") {
+    el.value = el.value.replace(/\D/g, "").slice(0, 10);
+  }
+});
+</script>

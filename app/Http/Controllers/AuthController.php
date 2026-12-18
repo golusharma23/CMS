@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Company;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 
 class AuthController extends Controller
 {
@@ -38,14 +40,27 @@ class AuthController extends Controller
 
         $user = $request->user();
 
-        if ($user->status !== 'active') {
+        if (($user->status ?? 'active') !== 'active') {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
             return redirect()
                 ->route('login')
-                ->with('error', 'Your account is ' . $user->status . '. Contact support.');
+                ->with('error', 'Your account is ' . ($user->status ?? 'inactive') . '. Contact support.');
+        }
+
+        if ($user->role !== 'super_admin' && !empty($user->company_id) && Schema::hasTable('companies')) {
+            $companyStatus = Company::whereKey($user->company_id)->value('status');
+            if ($companyStatus && strtolower((string) $companyStatus) !== 'active') {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return redirect()
+                    ->route('login')
+                    ->with('error', 'Your company is ' . strtolower((string) $companyStatus) . '. Contact Super Admin.');
+            }
         }
 
         return $this->redirectByRole($user->role)

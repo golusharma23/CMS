@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
 
 class ComplaintController extends Controller
 {
-    private const ALLOWED_STATUSES = ['in_progress', 'resolved', 'cannot_solve'];
+    private const ALLOWED_STATUSES = ['in_progress', 'resolved', 'escalated'];
 
     private function appendActivity(Complaint $complaint, string $actorName, string $message): void
     {
@@ -64,7 +64,7 @@ class ComplaintController extends Controller
             $complaint->escalation_note = $validated['staff_note'];
         }
 
-        $noteText = !empty($validated['staff_note']) ? " — Note: {$validated['staff_note']}" : '';
+        $noteText = !empty($validated['staff_note']) ? " ï¿½ Note: {$validated['staff_note']}" : '';
         $this->appendActivity($complaint, $staff->name, "Marked complaint as {$validated['status']}{$noteText}");
         $complaint->save();
 
@@ -83,12 +83,12 @@ class ComplaintController extends Controller
             'reason' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
 
-        $complaint->status = 'cannot_solve';
+        $complaint->status = 'escalated';
         if (Schema::hasColumn('complaints', 'escalation_note')) {
             $complaint->escalation_note = $validated['reason'];
         }
 
-        $this->appendActivity($complaint, $staff->name, "Could not solve — escalated to Company Admin: {$validated['reason']}");
+        $this->appendActivity($complaint, $staff->name, "Could not solve - escalated to Company Admin: {$validated['reason']}");
         $complaint->save();
 
         return back()->with('success', 'Escalated to Company Admin for action.');
